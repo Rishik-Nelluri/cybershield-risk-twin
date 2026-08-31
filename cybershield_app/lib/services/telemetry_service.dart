@@ -6,16 +6,24 @@ class TelemetryService {
 
   static Future<Map<String, dynamic>> getLiveDeviceTelemetry() async {
     try {
-      final Map<dynamic, dynamic>? result =
-          await _channel.invokeMethod<Map<dynamic, dynamic>>('getDeviceTelemetry');
-
-      if (result == null) return {};
-
-      // Convert dynamic map to Map<String, dynamic>
-      return Map<String, dynamic>.from(result);
+      final Map<dynamic, dynamic>? result = await _channel.invokeMethod('getDeviceTelemetry');
+      if (result != null) {
+        return Map<String, dynamic>.from(result);
+      }
     } on PlatformException catch (e) {
       print("Failed to get live telemetry: '${e.message}'.");
-      return {};
+    }
+    return {};
+  }
+
+  static Future<void> openSystemSetting(String settingType, {String? packageName}) async {
+    try {
+      await _channel.invokeMethod('openSystemSetting', {
+        'type': settingType,
+        'packageName': packageName,
+      });
+    } on PlatformException catch (e) {
+      print("Failed to open setting: '${e.message}'.");
     }
   }
 }
