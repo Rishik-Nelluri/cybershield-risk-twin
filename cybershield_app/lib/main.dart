@@ -13,6 +13,7 @@ import 'services/watchdog_service.dart';
 import 'screens/network_surface_screen.dart';
 import 'services/whitelist_service.dart';
 import 'services/theme_service.dart';
+import 'screens/lock_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -35,7 +36,7 @@ class CyberShieldApp extends StatelessWidget {
           theme: ThemeService.lightTheme,
           darkTheme: ThemeService.darkTheme,
           themeMode: mode,
-          home: const DashboardScreen(),
+          home: const LockScreen(),
         );
       },
     );
@@ -398,6 +399,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
           },
         ),
         const SizedBox(height: 24),
+        Text('App Security', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: theme.textTheme.titleLarge?.color)),
+        const SizedBox(height: 12),
+        _buildActionTile(
+          title: 'Master PIN',
+          subtitle: 'Change your lock screen PIN',
+          icon: Icons.password,
+          onTap: _showChangePinDialog,
+        ),
+        const SizedBox(height: 24),
         Text('Automated Monitoring', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: theme.textTheme.titleLarge?.color)),
         const SizedBox(height: 12),
         _buildSwitchTile(
@@ -456,7 +466,69 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  // ============== WIDGET HELPERS ==============
+  
+  Widget _buildActionTile({
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Theme.of(context).colorScheme.surface,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        side: BorderSide(color: Theme.of(context).dividerColor),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: ListTile(
+        onTap: onTap,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        leading: Icon(icon, color: Theme.of(context).iconTheme.color, size: 24),
+        title: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+        subtitle: Text(subtitle, style: TextStyle(fontSize: 12, color: Theme.of(context).textTheme.bodyMedium?.color?.withOpacity(0.5))),
+        trailing: Icon(Icons.arrow_forward_ios, size: 14, color: Theme.of(context).iconTheme.color?.withOpacity(0.3)),
+      ),
+    );
+  }
+
+  void _showChangePinDialog() {
+    final TextEditingController controller = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Change Master PIN'),
+        content: TextField(
+          controller: controller,
+          keyboardType: TextInputType.number,
+          maxLength: 4,
+          obscureText: true,
+          decoration: const InputDecoration(
+            labelText: 'New 4-digit PIN',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              if (controller.text.length == 4) {
+                final prefs = await SharedPreferences.getInstance();
+                await prefs.setString('master_pin', controller.text);
+                if (mounted) Navigator.pop(ctx);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Master PIN updated!')),
+                );
+              }
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+  }
+// ============== WIDGET HELPERS ==============
 
   Widget _buildHeroSafetyCard(RiskAssessment assessment) {
     final theme = Theme.of(context);
@@ -677,7 +749,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }) {
     return Material(
       color: Theme.of(context).colorScheme.surface,
-      borderRadius: BorderRadius.circular(16),
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         side: BorderSide(color: Theme.of(context).dividerColor),
