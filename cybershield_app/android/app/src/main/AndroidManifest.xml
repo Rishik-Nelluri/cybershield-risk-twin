@@ -10,7 +10,7 @@
     <application
         android:label="cybershield_app"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/launcher_icon">
         <!-- Keep existing activity and intent-filter tags as they are -->
         <activity
             android:name=".MainActivity"
