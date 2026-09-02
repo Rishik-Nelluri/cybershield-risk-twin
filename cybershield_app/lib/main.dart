@@ -1,9 +1,8 @@
-// lib/main.dart
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'models/risk_assessment.dart';
 import 'screens/app_audit_screen.dart';
-import 'screens/history_screen.dart';
 import 'screens/kernel_integrity_screen.dart';
 import 'screens/simulation_screen.dart';
 import 'services/database_service.dart';
@@ -51,8 +50,7 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
-  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
-
+  int _currentIndex = 0;
   bool _isLoading = false;
   RiskAssessment? _assessment;
   String? _errorMessage;
@@ -64,11 +62,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
   bool _watchdogEnabled = true;
   Map<String, dynamic> _lastTelemetry = {};
 
+  late Future<List<ScanRecord>> _historyFuture;
+
   @override
   void initState() {
     super.initState();
     _loadWatchdogState();
     _loadHygieneState();
+    _loadHistory();
+    // Auto-scan on App Launch
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _runAssessment();
+    });
+  }
+
+  void _loadHistory() {
+    setState(() {
+      _historyFuture = DatabaseService.getRecentScans();
+    });
   }
 
   Future<void> _loadWatchdogState() async {
@@ -94,7 +105,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     await prefs.setBool('is_vpn_active', _isVpnActive);
   }
 
- Future<void> _runAssessment() async {
+  Future<void> _runAssessment() async {
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -121,10 +132,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
         "uses_reused_passwords": _usesReusedPasswords,
       };
 
-      // Fetch user-whitelisted packages from local storage
       final whitelistedPackages = await WhitelistService.getWhitelistedPackages();
 
-      // Pass whitelist into the deterministic risk engine
       final result = LocalRiskEngine.assessRisk(
         telemetryPayload,
         whitelistedPackages: whitelistedPackages,
@@ -136,204 +145,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _assessment = result;
         _isLoading = false;
       });
+      _loadHistory(); // Refresh history after scan
     } catch (e) {
       setState(() {
         _errorMessage = e.toString();
         _isLoading = false;
       });
     }
-  }
-
-  void _showPostureConfigModal() {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (BuildContext ctx) {
-        return StatefulBuilder(
-          builder: (BuildContext context, StateSetter setModalState) {
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).dividerColor,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  Text(
-                    'Security Hygiene Toggles',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Simulate account habits to assess compound risk',
-                    style: TextStyle(fontSize: 12, color: Theme.of(context).textTheme.bodyMedium?.color?.withOpacity(0.5)),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 20),
-                  _buildSwitchTile(
-                    'Two-Factor Authentication (2FA)',
-                    'Active across primary email and credentials',
-                    Icons.verified_user_outlined,
-                    _twoFactorEnabled,
-                    const Color(0xFF38BDF8),
-                    (val) {
-                      setModalState(() => _twoFactorEnabled = val);
-                      setState(() => _twoFactorEnabled = val);
-                      _saveHygieneState();
-                    },
-                  ),
-                  const SizedBox(height: 10),
-                  _buildSwitchTile(
-                    'Password Reuse Practice',
-                    'Shared passwords across multiple portals',
-                    Icons.lock_reset,
-                    _usesReusedPasswords,
-                    Colors.redAccent,
-                    (val) {
-                      setModalState(() => _usesReusedPasswords = val);
-                      setState(() => _usesReusedPasswords = val);
-                      _saveHygieneState();
-                    },
-                  ),
-                  const SizedBox(height: 10),
-                  _buildSwitchTile(
-                    'Active VPN Tunnel',
-                    'Simulate active encrypted WireGuard tunnel',
-                    Icons.vpn_key_outlined,
-                    _isVpnActive,
-                    const Color(0xFF38BDF8),
-                    (val) {
-                      setModalState(() => _isVpnActive = val);
-                      setState(() => _isVpnActive = val);
-                      _saveHygieneState();
-                    },
-                  ),
-                  const SizedBox(height: 24),
-                  ElevatedButton(
-                    onPressed: () {
-                      Navigator.pop(ctx);
-                      _runAssessment();
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF2563EB),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                      elevation: 0,
-                    ),
-                    child: Text('Apply & Recalculate Posture', style: TextStyle(fontWeight: FontWeight.bold)),
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
-  void _showExportDialog() {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (context) {
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(color: Theme.of(context).dividerColor, borderRadius: BorderRadius.circular(2)),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text('Export Audit Report', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 6),
-              Text('Generate on-device audit documentation:', style: TextStyle(fontSize: 12, color: Theme.of(context).textTheme.bodyMedium?.color?.withOpacity(0.5))),
-              const SizedBox(height: 16),
-              ListTile(
-                leading: const Icon(Icons.picture_as_pdf_outlined, color: Colors.redAccent),
-                title: Text('Export Executive PDF Report', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
-                subtitle: Text('Branded, styled PDF document with tables & exploit graphs', style: TextStyle(fontSize: 11, color: Theme.of(context).textTheme.bodyMedium?.color?.withOpacity(0.5))),
-                onTap: () {
-                  Navigator.pop(context);
-                  ReportService.exportPdfReport(assessment: _assessment!, telemetry: _lastTelemetry);
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.code, color: Color(0xFF38BDF8)),
-                title: Text('Export Machine-Readable JSON', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
-                subtitle: Text('Complete raw telemetry schema with MITRE ATT&CK arrays', style: TextStyle(fontSize: 11, color: Theme.of(context).textTheme.bodyMedium?.color?.withOpacity(0.5))),
-                onTap: () {
-                  Navigator.pop(context);
-                  ReportService.shareJsonReport(assessment: _assessment!, telemetry: _lastTelemetry);
-                },
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildSwitchTile(
-    String title,
-    String subtitle,
-    IconData icon,
-    bool value,
-    Color activeColor,
-    ValueChanged<bool> onChanged,
-  ) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      decoration: BoxDecoration(
-        color: Theme.of(context).scaffoldBackgroundColor,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Theme.of(context).dividerColor),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, color: Theme.of(context).iconTheme.color, size: 22),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 2),
-                Text(subtitle, style: TextStyle(fontSize: 11, color: Theme.of(context).textTheme.bodyMedium?.color?.withOpacity(0.5))),
-              ],
-            ),
-          ),
-          Switch(
-            value: value,
-            activeColor: activeColor,
-            onChanged: onChanged,
-          ),
-        ],
-      ),
-    );
   }
 
   Color _getSafetyColor(double safetyScore) {
@@ -343,66 +161,32 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return const Color(0xFFEF4444);
   }
 
-  @override
-  Widget build(BuildContext context) {
+  // ============== TAB BUILDERS ==============
+
+  Widget _buildHomeTab() {
     final theme = Theme.of(context);
-    
-    return Scaffold(
-      key: _scaffoldKey,
-      drawer: _buildNavDrawer(),
-      appBar: AppBar(
-        leading: IconButton(
-          icon: Icon(Icons.menu, color: theme.iconTheme.color),
-          tooltip: 'Navigation Menu',
-          onPressed: () => _scaffoldKey.currentState?.openDrawer(),
-        ),
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.shield, color: theme.colorScheme.primary, size: 20),
-            const SizedBox(width: 8),
-            Text('CYBERSHIELD', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1.5, fontSize: 16, color: theme.textTheme.titleLarge?.color)),
-          ],
-        ),
-        centerTitle: true,
-        backgroundColor: theme.appBarTheme.backgroundColor,
-        elevation: 0,
-        actions: [
-          IconButton(
-            icon: Icon(Icons.history, color: theme.iconTheme.color),
-            tooltip: 'Scan History',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const HistoryScreen()),
-              );
-            },
-          ),
-          IconButton(
-            icon: Icon(Icons.tune, color: theme.iconTheme.color),
-            tooltip: 'Configure Hygiene',
-            onPressed: _showPostureConfigModal,
-          ),
-        ],
-      ),
-      body: SingleChildScrollView(
+
+    if (_isLoading && _assessment == null) {
+      return Center(
+        child: CircularProgressIndicator(color: theme.colorScheme.primary),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: _runAssessment,
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (_assessment != null) ...[
-              _buildModernGaugeCard(_assessment!),
-              const SizedBox(height: 20),
-              _buildMetricsGrid(_assessment!.breakdown),
-              const SizedBox(height: 20),
-              _buildNavigationHub(),
-              const SizedBox(height: 20),
+              _buildHeroSafetyCard(_assessment!),
+              const SizedBox(height: 24),
               _buildRemediationSection(),
+              const SizedBox(height: 24),
+              _buildLiveProtectionPills(),
             ],
-
-            if (_assessment == null && !_isLoading && _errorMessage == null)
-              _buildEmptyStateCard(),
-
             if (_errorMessage != null)
               Container(
                 padding: const EdgeInsets.all(16),
@@ -425,385 +209,302 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ],
                 ),
               ),
-
-            const SizedBox(height: 24),
-
-            Row(
-              children: [
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: _isLoading ? null : _runAssessment,
-                    icon: _isLoading
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                          )
-                        : const Icon(Icons.radar, size: 20),
-                    label: Text(
-                      _isLoading ? 'Checking Device...' : 'Check My Device',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: theme.colorScheme.primary,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                      elevation: 4,
-                      shadowColor: theme.colorScheme.primary.withOpacity(0.4),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Container(
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.surface,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: theme.dividerColor),
-                  ),
-                  child: IconButton(
-                    padding: const EdgeInsets.all(14),
-                    icon: Icon(Icons.tune, color: theme.colorScheme.primary),
-                    tooltip: 'Configure Hygiene',
-                    onPressed: _showPostureConfigModal,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildNavDrawer() {
+  Widget _buildProtectionTab() {
+    final int trojans = _lastTelemetry["trojan_risk_count"] ?? 0;
+    final int stalker = _lastTelemetry["stalkerware_risk_count"] ?? 0;
+
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        Text('Diagnostic Modules', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Theme.of(context).textTheme.titleLarge?.color)),
+        const SizedBox(height: 16),
+        _buildModuleCard(
+          icon: Icons.apps_outlined,
+          title: 'App Privacy',
+          subtitle: '$trojans SMS Interception • $stalker Surveillance profiles',
+          onTap: () async {
+            await Navigator.push(context, MaterialPageRoute(builder: (context) => AppAuditScreen(telemetry: _lastTelemetry)));
+            _runAssessment();
+          },
+        ),
+        const SizedBox(height: 12),
+        _buildModuleCard(
+          icon: Icons.memory_outlined,
+          title: 'Device Health',
+          subtitle: 'Linux root checks, Hardware keystore lock & DNS interfaces',
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => KernelIntegrityScreen(telemetry: _lastTelemetry))),
+        ),
+        const SizedBox(height: 12),
+        _buildModuleCard(
+          icon: Icons.wifi_outlined,
+          title: 'Wi-Fi Safety',
+          subtitle: 'Gateway exposure, DNS leaks & live subnet host probing',
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => NetworkSurfaceScreen(telemetry: _lastTelemetry))),
+        ),
+        const SizedBox(height: 12),
+        _buildModuleCard(
+          icon: Icons.hub_outlined,
+          title: 'Threat Simulator',
+          subtitle: '${_assessment?.scenarios.length ?? 0} active exploit simulation chains',
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => SimulationScreen(scenarios: _assessment?.scenarios ?? []))),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildActivityTab() {
     final theme = Theme.of(context);
-    final double score = _assessment?.safetyScore ?? 0.0;
-    final String level = _assessment?.riskLevel ?? 'UNAUDITED';
-    final Color riskColor = _assessment != null ? _getSafetyColor(score) : theme.dividerColor;
-
-    return Drawer(
-      backgroundColor: theme.scaffoldBackgroundColor,
-      child: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surface,
-                border: Border(bottom: BorderSide(color: theme.dividerColor)),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: _assessment == null ? null : () => ReportService.exportPdfReport(assessment: _assessment!, telemetry: _lastTelemetry),
+                  icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+                  label: const Text('Export PDF', style: TextStyle(fontWeight: FontWeight.bold)),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFEF4444).withOpacity(0.15),
+                    foregroundColor: const Color(0xFFEF4444),
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.primary.withOpacity(0.12),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Icon(Icons.security, color: theme.colorScheme.primary, size: 26),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: riskColor.withOpacity(0.15),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: riskColor.withOpacity(0.4)),
-                        ),
-                        child: Text(
-                          level,
-                          style: TextStyle(color: riskColor, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 0.8),
-                        ),
-                      ),
-                    ],
+              const SizedBox(width: 12),
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: _assessment == null ? null : () => ReportService.shareJsonReport(assessment: _assessment!, telemetry: _lastTelemetry),
+                  icon: const Icon(Icons.code, size: 18),
+                  label: const Text('Export JSON', style: TextStyle(fontWeight: FontWeight.bold)),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF38BDF8).withOpacity(0.15),
+                    foregroundColor: const Color(0xFF38BDF8),
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
-                  const SizedBox(height: 14),
-                  Text('CYBERSHIELD', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, letterSpacing: 1.2, color: theme.textTheme.titleLarge?.color)),
-                  const SizedBox(height: 4),
-                  Text(
-                    _assessment != null ? 'Safety Score: ${score.toStringAsFixed(1)} / 100' : 'No scans performed this session',
-                    style: TextStyle(fontSize: 11, color: theme.textTheme.bodyMedium?.color?.withOpacity(0.54)),
-                  ),
-                ],
+                ),
               ),
-            ),
-
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    child: Text('DEDICATED MODULES', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Theme.of(context).textTheme.bodyMedium?.color?.withOpacity(0.5), letterSpacing: 1.2)),
-                  ),
-                  _buildDrawerActionTile(
-                    icon: Icons.apps_outage,
-                    title: 'App Privacy',
-                    subtitle: 'SMS bundles & surveillance permissions',
-                    onTap: () async {
-                      Navigator.pop(context);
-                      await Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => AppAuditScreen(telemetry: _lastTelemetry),
-                        ),
-                      );
-                      _runAssessment(); // Automatically rescans when you press back
-                    },
-                  ),
-                  _buildDrawerActionTile(
-                    icon: Icons.memory,
-                    title: 'Device Health',
-                    subtitle: 'Root checks, Keystore & DNS interfaces',
-                    onTap: () {
-                      Navigator.pop(context);
-                      Navigator.push(context, MaterialPageRoute(builder: (context) => KernelIntegrityScreen(telemetry: _lastTelemetry)));
-                    },
-                  ),
-                  _buildDrawerActionTile(
-                    icon: Icons.wifi_find,
-                    title: 'Wi-Fi Safety',
-                    subtitle: 'Subnet hosts, gateway probing & DNS checks',
-                    onTap: () {
-                      Navigator.pop(context);
-                      Navigator.push(context, MaterialPageRoute(builder: (context) => NetworkSurfaceScreen(telemetry: _lastTelemetry)));
-                    },
-                  ),
-                  _buildDrawerActionTile(
-                    icon: Icons.hub_outlined,
-                    title: 'Threat Simulator',
-                    subtitle: 'Adversary exploit paths & mitigations',
-                    onTap: () {
-                      Navigator.pop(context);
-                      Navigator.push(context, MaterialPageRoute(builder: (context) => SimulationScreen(scenarios: _assessment?.scenarios ?? [])));
-                    },
-                  ),
-
-                  Divider(height: 24, color: Theme.of(context).dividerColor),
-
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    child: Text('SECURITY OPERATIONS', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Theme.of(context).textTheme.bodyMedium?.color?.withOpacity(0.5), letterSpacing: 1.2)),
-                  ),
-                  
-                  // Background Watchdog Toggle Tile
-                  Container(
-                    margin: const EdgeInsets.symmetric(vertical: 4),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.surface,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: Theme.of(context).dividerColor),
+            ],
+          ),
+          const SizedBox(height: 24),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Historical Scan Log', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: theme.textTheme.titleLarge?.color)),
+              IconButton(
+                icon: Icon(Icons.delete_outline, color: theme.iconTheme.color),
+                tooltip: 'Clear History',
+                onPressed: () async {
+                  await DatabaseService.clearHistory();
+                  _loadHistory();
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: FutureBuilder<List<ScanRecord>>(
+              future: _historyFuture,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final records = snapshot.data ?? [];
+                if (records.isEmpty) {
+                  return Center(
+                    child: Text(
+                      'No recorded scans yet.\nScans will appear here automatically.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: theme.textTheme.bodyMedium?.color?.withOpacity(0.5), fontSize: 13, height: 1.4),
                     ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.remove_red_eye_outlined, size: 18, color: Color(0xFF38BDF8)),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('Posture Watchdog', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Theme.of(context).textTheme.bodyLarge?.color)),
-                              Text('Background change detection', style: TextStyle(fontSize: 10, color: Theme.of(context).textTheme.bodyMedium?.color?.withOpacity(0.5))),
-                            ],
+                  );
+                }
+                return ListView.builder(
+                  itemCount: records.length,
+                  itemBuilder: (context, index) {
+                    final record = records[index];
+                    final color = _getSafetyColor(record.score);
+                    String dateStr;
+                    try {
+                      final dt = DateTime.parse(record.timestamp).toLocal();
+                      dateStr = DateFormat('MMM dd, hh:mm a').format(dt);
+                    } catch (_) {
+                      dateStr = record.timestamp;
+                    }
+
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surface,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: theme.dividerColor),
+                      ),
+                      child: ListTile(
+                        leading: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: color.withOpacity(0.15),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            record.score.toStringAsFixed(0),
+                            style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 14),
                           ),
                         ),
-                        Switch(
-                          value: _watchdogEnabled,
-                          activeColor: const Color(0xFF38BDF8),
-                          onChanged: (val) async {
-                            setState(() => _watchdogEnabled = val);
-                            await WatchdogService.setWatchdogEnabled(val);
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // Immediate Trigger Test Tile
-                  _buildDrawerActionTile(
-                    icon: Icons.notifications_active_outlined,
-                    title: 'Test Background Trigger',
-                    subtitle: 'Force immediate WorkManager alert',
-                    onTap: () async {
-                      Navigator.pop(context);
-                      await WatchdogService.triggerTestWatchdog();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('Watchdog execution queued. Check your notification shade!'),
-                          backgroundColor: Theme.of(context).colorScheme.inverseSurface,
-                          duration: Duration(seconds: 2),
-                        ),
-                      );
-                    },
-                  ),
-
-                  _buildDrawerActionTile(
-                    icon: Icons.ios_share,
-                    title: 'Export Audit Report',
-                    subtitle: 'Share JSON or Text compliance summary',
-                    onTap: () {
-                      Navigator.pop(context);
-                      if (_assessment == null) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('Please run a security scan first.')),
-                        );
-                        return;
-                      }
-                      _showExportDialog();
-                    },
-                  ),
-                  _buildDrawerActionTile(
-                    icon: Icons.history,
-                    title: 'Scan History & Trends',
-                    subtitle: 'Review timeline & trajectory graphs',
-                    onTap: () {
-                      Navigator.pop(context);
-                      Navigator.push(context, MaterialPageRoute(builder: (context) => const HistoryScreen()));
-                    },
-                  ),
-                  _buildDrawerActionTile(
-                    icon: Icons.tune,
-                    title: 'Threat Simulator',
-                    subtitle: 'Simulate credential & MFA attack models',
-                    onTap: () {
-                      Navigator.pop(context);
-                      _showPostureConfigModal();
-                    },
-                  ),
-                  _buildDrawerActionTile(
-                    icon: Icons.brightness_6,
-                    title: 'Toggle Theme',
-                    subtitle: 'Switch between light and dark modes',
-                    onTap: () {
-                      final currentMode = ThemeService.themeNotifier.value;
-                      final isDark = currentMode == ThemeMode.dark || 
-                                     (currentMode == ThemeMode.system && Theme.of(context).brightness == Brightness.dark);
-                      ThemeService.setThemeMode(isDark ? ThemeMode.light : ThemeMode.dark);
-                    },
-                  ),
-                ],
-              ),
+                        title: Text(record.level, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: color)),
+                        subtitle: Text(dateStr, style: TextStyle(fontSize: 11, color: theme.textTheme.bodyMedium?.color?.withOpacity(0.5))),
+                      ),
+                    );
+                  },
+                );
+              },
             ),
-          ],
-        ),
-      ),
-    );
-  }
-  Widget _buildDrawerActionTile({
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required VoidCallback onTap,
-  }) {
-    return ListTile(
-      leading: Container(
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: const Color(0xFF38BDF8).withOpacity(0.08),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Icon(icon, color: const Color(0xFF38BDF8), size: 18),
-      ),
-      title: Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Theme.of(context).textTheme.bodyLarge?.color)),
-      subtitle: Text(subtitle, style: TextStyle(fontSize: 10, color: Theme.of(context).textTheme.bodyMedium?.color?.withOpacity(0.5))),
-      onTap: onTap,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-    );
-  }
-
-  Widget _buildEmptyStateCard() {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 24),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Theme.of(context).dividerColor),
-      ),
-      child: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: const Color(0xFF38BDF8).withOpacity(0.08),
-            ),
-            child: const Icon(Icons.shield_outlined, size: 54, color: Color(0xFF38BDF8)),
-          ),
-          const SizedBox(height: 20),
-          Text(
-            'Ready to Check Your Device',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Run a security scan to build your live risk posture across all device vectors.',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12, color: Theme.of(context).textTheme.bodyMedium?.color?.withOpacity(0.5), height: 1.4),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildModernGaugeCard(RiskAssessment assessment) {
+  Widget _buildSettingsTab() {
+    final theme = Theme.of(context);
+    final currentMode = ThemeService.themeNotifier.value;
+    final isDark = currentMode == ThemeMode.dark || (currentMode == ThemeMode.system && Theme.of(context).brightness == Brightness.dark);
+
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        Text('App Appearance', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: theme.textTheme.titleLarge?.color)),
+        const SizedBox(height: 12),
+        _buildSwitchTile(
+          title: 'Dark Mode',
+          subtitle: 'Switch between light and dark UI themes',
+          icon: Icons.brightness_6,
+          value: isDark,
+          activeColor: theme.colorScheme.primary,
+          onChanged: (val) {
+            ThemeService.setThemeMode(val ? ThemeMode.dark : ThemeMode.light);
+          },
+        ),
+        const SizedBox(height: 24),
+        Text('Automated Monitoring', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: theme.textTheme.titleLarge?.color)),
+        const SizedBox(height: 12),
+        _buildSwitchTile(
+          title: 'Posture Watchdog',
+          subtitle: 'Background change detection & alerts',
+          icon: Icons.remove_red_eye_outlined,
+          value: _watchdogEnabled,
+          activeColor: const Color(0xFF38BDF8),
+          onChanged: (val) async {
+            setState(() => _watchdogEnabled = val);
+            await WatchdogService.setWatchdogEnabled(val);
+          },
+        ),
+        const SizedBox(height: 24),
+        Text('Security Habits (Simulator)', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: theme.textTheme.titleLarge?.color)),
+        const SizedBox(height: 12),
+        _buildSwitchTile(
+          title: 'Two-Factor Authentication',
+          subtitle: 'Active across primary email and credentials',
+          icon: Icons.verified_user_outlined,
+          value: _twoFactorEnabled,
+          activeColor: const Color(0xFF38BDF8),
+          onChanged: (val) {
+            setState(() => _twoFactorEnabled = val);
+            _saveHygieneState();
+            _runAssessment();
+          },
+        ),
+        const SizedBox(height: 10),
+        _buildSwitchTile(
+          title: 'Password Reuse Practice',
+          subtitle: 'Shared passwords across multiple portals',
+          icon: Icons.lock_reset,
+          value: _usesReusedPasswords,
+          activeColor: Colors.redAccent,
+          onChanged: (val) {
+            setState(() => _usesReusedPasswords = val);
+            _saveHygieneState();
+            _runAssessment();
+          },
+        ),
+        const SizedBox(height: 10),
+        _buildSwitchTile(
+          title: 'Active VPN Tunnel',
+          subtitle: 'Simulate active encrypted WireGuard tunnel',
+          icon: Icons.vpn_key_outlined,
+          value: _isVpnActive,
+          activeColor: const Color(0xFF38BDF8),
+          onChanged: (val) {
+            setState(() => _isVpnActive = val);
+            _saveHygieneState();
+            _runAssessment();
+          },
+        ),
+      ],
+    );
+  }
+
+  // ============== WIDGET HELPERS ==============
+
+  Widget _buildHeroSafetyCard(RiskAssessment assessment) {
     final theme = Theme.of(context);
     final riskColor = _getSafetyColor(assessment.safetyScore);
     final scoreNorm = (assessment.safetyScore / 100).clamp(0.0, 1.0);
 
     return Container(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(32),
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(28),
         border: Border.all(color: riskColor.withOpacity(0.3)),
         boxShadow: [
           BoxShadow(
             color: riskColor.withOpacity(0.08),
-            blurRadius: 20,
-            spreadRadius: 2,
+            blurRadius: 24,
+            spreadRadius: 4,
           ),
         ],
       ),
       child: Column(
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(
-                'SAFETY SCORE',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: theme.textTheme.bodyMedium?.color?.withOpacity(0.54), letterSpacing: 1.2),
-              ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                 decoration: BoxDecoration(
                   color: riskColor.withOpacity(0.15),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
-                  assessment.riskLevel,
-                  style: TextStyle(color: riskColor, fontWeight: FontWeight.bold, fontSize: 11, letterSpacing: 1),
+                  assessment.riskLevel.toUpperCase(),
+                  style: TextStyle(color: riskColor, fontWeight: FontWeight.bold, fontSize: 13, letterSpacing: 1.5),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 32),
           Stack(
             alignment: Alignment.center,
             children: [
               SizedBox(
-                width: 140,
-                height: 140,
+                width: 180,
+                height: 180,
                 child: CircularProgressIndicator(
                   value: scoreNorm,
-                  strokeWidth: 10,
+                  strokeWidth: 14,
                   backgroundColor: theme.dividerColor,
                   valueColor: AlwaysStoppedAnimation<Color>(riskColor),
                   strokeCap: StrokeCap.round,
@@ -814,190 +515,67 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 children: [
                   Text(
                     '${assessment.safetyScore.toStringAsFixed(0)}%',
-                    style: TextStyle(fontSize: 34, fontWeight: FontWeight.w900, color: riskColor),
+                    style: TextStyle(fontSize: 48, fontWeight: FontWeight.w900, color: riskColor),
                   ),
-                  Text('Protected', style: TextStyle(fontSize: 12, color: theme.textTheme.bodyMedium?.color?.withOpacity(0.54), fontWeight: FontWeight.bold)),
+                  Text('Protected', style: TextStyle(fontSize: 14, color: theme.textTheme.bodyMedium?.color?.withOpacity(0.54), fontWeight: FontWeight.bold)),
                 ],
               ),
             ],
           ),
-          if (assessment.compoundPenalty > 0) ...[
-            const SizedBox(height: 18),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: Colors.orangeAccent.withOpacity(0.15),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.warning_amber_rounded, color: Colors.orangeAccent, size: 16),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Recommendations & Alerts: -${assessment.compoundPenalty} pts',
-                    style: TextStyle(color: Colors.orangeAccent, fontSize: 11, fontWeight: FontWeight.bold),
-                  ),
-                ],
-              ),
-            ),
-          ],
         ],
       ),
     );
   }
 
-  Widget _buildMetricsGrid(ScoreBreakdown breakdown) {
+  Widget _buildLiveProtectionPills() {
     final theme = Theme.of(context);
+    final bool devOptions = _lastTelemetry["developer_options_enabled"] ?? false;
+    final bool screenLock = _lastTelemetry["screen_lock_enabled"] ?? true;
+    final String wifiType = _lastTelemetry["wifi_security_type"] ?? "WPA2";
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Telemetry Vectors',
+          'Live Telemetry',
           style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: theme.textTheme.titleLarge?.color),
         ),
         const SizedBox(height: 12),
-        Row(
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
           children: [
-            Expanded(child: _buildMetricTile('Device Health', breakdown.device, Icons.phone_android)),
-            const SizedBox(width: 12),
-            Expanded(child: _buildMetricTile('App Privacy', breakdown.permissions, Icons.apps_outage)),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(child: _buildMetricTile('Wi-Fi Safety', breakdown.network, Icons.wifi_protected_setup)),
-            const SizedBox(width: 12),
-            Expanded(child: _buildMetricTile('Security Habits', breakdown.hygiene, Icons.fingerprint)),
+            _buildPill('Screen Lock', screenLock ? Icons.lock : Icons.lock_open, screenLock ? Colors.green : Colors.red),
+            _buildPill('Developer Mode', devOptions ? Icons.adb : Icons.shield, devOptions ? Colors.red : Colors.green),
+            _buildPill('Wi-Fi: $wifiType', Icons.wifi, wifiType == 'OPEN' || wifiType == 'NONE' ? Colors.orange : Colors.green),
+            _buildPill('Watchdog', Icons.remove_red_eye, _watchdogEnabled ? Colors.green : Colors.grey),
           ],
         ),
       ],
     );
   }
 
-  Widget _buildMetricTile(String title, double score, IconData icon) {
-    final theme = Theme.of(context);
-    final safetyScore = 100.0 - score;
-    final color = _getSafetyColor(safetyScore);
-
+  Widget _buildPill(String label, IconData icon, Color color) {
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: theme.dividerColor),
+        color: color.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withOpacity(0.3)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Icon(icon, size: 18, color: theme.colorScheme.primary),
-              Text(
-                '${safetyScore.toInt()}%',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: color),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text(title, style: TextStyle(fontSize: 12, color: theme.textTheme.bodyMedium?.color?.withOpacity(0.7), fontWeight: FontWeight.w600)),
-          const SizedBox(height: 8),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(3),
-            child: LinearProgressIndicator(
-              value: safetyScore / 100,
-              backgroundColor: theme.dividerColor,
-              valueColor: AlwaysStoppedAnimation<Color>(color),
-              minHeight: 4,
-            ),
-          ),
+          Icon(icon, size: 14, color: color),
+          const SizedBox(width: 6),
+          Text(label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: color)),
         ],
-      ),
-    );
-  }
-
- Widget _buildNavigationHub() {
-    final int trojans = _lastTelemetry["trojan_risk_count"] ?? 0;
-    final int stalker = _lastTelemetry["stalkerware_risk_count"] ?? 0;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('Security Modules', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Theme.of(context).textTheme.titleLarge?.color)),
-        const SizedBox(height: 12),
-        _buildHubCard(
-          icon: Icons.apps_outage,
-          title: 'App Privacy',
-          subtitle: '$trojans SMS Interception • $stalker Surveillance profiles',
-          onTap: () async {
-            await Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (context) => AppAuditScreen(telemetry: _lastTelemetry),
-              ),
-            );
-            _runAssessment(); // Recalculates risk score when returning from whitelist screen
-          },
-        ),
-        const SizedBox(height: 10),
-        _buildHubCard(
-          icon: Icons.memory,
-          title: 'Device Health',
-          subtitle: 'Linux root checks, Hardware keystore lock & DNS interfaces',
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => KernelIntegrityScreen(telemetry: _lastTelemetry))),
-        ),
-        const SizedBox(height: 10),
-        _buildHubCard(
-          icon: Icons.wifi_find,
-          title: 'Wi-Fi Safety',
-          subtitle: 'Gateway exposure, DNS leaks & live subnet host probing',
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => NetworkSurfaceScreen(telemetry: _lastTelemetry))),
-        ),
-        const SizedBox(height: 10),
-        _buildHubCard(
-          icon: Icons.hub_outlined,
-          title: 'Threat Simulator',
-          subtitle: '${_assessment?.scenarios.length ?? 0} active exploit simulation chains',
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => SimulationScreen(scenarios: _assessment?.scenarios ?? []))),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildHubCard({
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required VoidCallback onTap,
-  }) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Theme.of(context).dividerColor),
-      ),
-      child: ListTile(
-        leading: Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: const Color(0xFF38BDF8).withOpacity(0.1),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Icon(icon, color: const Color(0xFF38BDF8), size: 20),
-        ),
-        title: Text(title, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Theme.of(context).textTheme.bodyLarge?.color)),
-        subtitle: Text(subtitle, style: TextStyle(fontSize: 11, color: Theme.of(context).textTheme.bodyMedium?.color?.withOpacity(0.5))),
-        trailing: Icon(Icons.arrow_forward_ios, size: 12, color: Theme.of(context).iconTheme.color?.withOpacity(0.3)),
-        onTap: onTap,
       ),
     );
   }
 
   Widget _buildRemediationSection() {
     final List<Widget> actionTiles = [];
-
     final bool devOptions = _lastTelemetry["developer_options_enabled"] ?? false;
     final bool screenLock = _lastTelemetry["screen_lock_enabled"] ?? true;
 
@@ -1030,7 +608,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'One-Tap System Remediations',
+          'Quick Action Recommendations',
           style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Theme.of(context).textTheme.titleLarge?.color),
         ),
         const SizedBox(height: 12),
@@ -1084,7 +662,174 @@ class _DashboardScreenState extends State<DashboardScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             ),
-            child: Text(buttonLabel, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+            child: Text(buttonLabel, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildModuleCard({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Theme.of(context).colorScheme.surface,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        side: BorderSide(color: Theme.of(context).dividerColor),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        leading: Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: const Color(0xFF38BDF8).withOpacity(0.1),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(icon, color: const Color(0xFF38BDF8), size: 22),
+        ),
+        title: Text(title, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Theme.of(context).textTheme.bodyLarge?.color)),
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(subtitle, style: TextStyle(fontSize: 12, color: Theme.of(context).textTheme.bodyMedium?.color?.withOpacity(0.6))),
+        ),
+        trailing: Icon(Icons.arrow_forward_ios, size: 14, color: Theme.of(context).iconTheme.color?.withOpacity(0.3)),
+        onTap: onTap,
+      ),
+    );
+  }
+
+  Widget _buildSwitchTile({
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required bool value,
+    required Color activeColor,
+    required ValueChanged<bool> onChanged,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Theme.of(context).dividerColor),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: Theme.of(context).iconTheme.color, size: 24),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 2),
+                Text(subtitle, style: TextStyle(fontSize: 12, color: Theme.of(context).textTheme.bodyMedium?.color?.withOpacity(0.5))),
+              ],
+            ),
+          ),
+          Switch(
+            value: value,
+            activeColor: activeColor,
+            onChanged: onChanged,
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ============== SCAFFOLD & NAVIGATION ==============
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    final currentMode = ThemeService.themeNotifier.value;
+    final isDark = currentMode == ThemeMode.dark || (currentMode == ThemeMode.system && theme.brightness == Brightness.dark);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.shield, color: theme.colorScheme.primary, size: 22),
+            const SizedBox(width: 10),
+            Text('CYBERSHIELD', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.5, fontSize: 17, color: theme.textTheme.titleLarge?.color)),
+          ],
+        ),
+        centerTitle: false,
+        backgroundColor: theme.appBarTheme.backgroundColor,
+        elevation: 0,
+        actions: [
+          if (_isLoading)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16.0),
+              child: Center(
+                child: SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+            )
+          else
+            IconButton(
+              icon: Icon(Icons.refresh, color: theme.iconTheme.color),
+              tooltip: 'Rescan Device',
+              onPressed: _runAssessment,
+            ),
+          IconButton(
+            icon: Icon(isDark ? Icons.light_mode : Icons.dark_mode, color: theme.iconTheme.color),
+            tooltip: 'Toggle Theme',
+            onPressed: () {
+              ThemeService.setThemeMode(isDark ? ThemeMode.light : ThemeMode.dark);
+            },
+          ),
+        ],
+      ),
+      body: IndexedStack(
+        index: _currentIndex,
+        children: [
+          _buildHomeTab(),
+          _buildProtectionTab(),
+          _buildActivityTab(),
+          _buildSettingsTab(),
+        ],
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _currentIndex,
+        onDestinationSelected: (index) {
+          setState(() {
+            _currentIndex = index;
+          });
+        },
+        backgroundColor: theme.colorScheme.surface,
+        indicatorColor: theme.colorScheme.primary.withOpacity(0.15),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.shield_outlined),
+            selectedIcon: Icon(Icons.shield),
+            label: 'Home',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.grid_view_outlined),
+            selectedIcon: Icon(Icons.grid_view),
+            label: 'Protection',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.history_outlined),
+            selectedIcon: Icon(Icons.history),
+            label: 'Activity',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.settings_outlined),
+            selectedIcon: Icon(Icons.settings),
+            label: 'Settings',
           ),
         ],
       ),
