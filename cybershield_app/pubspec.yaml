@@ -37,6 +37,9 @@ dependencies:
   http: ^1.6.0
   sqflite: ^2.4.3
   path: ^1.9.1
+  pdf: ^3.10.8
+  printing: ^5.12.0
+  shared_preferences: ^2.2.3  
   intl: ^0.20.3
 
 dev_dependencies:

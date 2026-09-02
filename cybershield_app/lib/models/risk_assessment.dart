@@ -53,6 +53,8 @@ class RiskAssessment {
   final int compoundPenalty;
   final List<AttackScenario> scenarios;
 
+  double get safetyScore => 100.0 - riskScore;
+
   const RiskAssessment({
     required this.riskScore,
     required this.riskLevel,

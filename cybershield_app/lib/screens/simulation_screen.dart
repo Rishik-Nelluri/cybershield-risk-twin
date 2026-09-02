@@ -9,62 +9,64 @@ class SimulationScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Scaffold(
-      backgroundColor: const Color(0xFF0B0F19),
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
-        title: const Text('Attack Chain Simulator', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-        backgroundColor: const Color(0xFF161E2E),
+        title: const Text('Threat Simulator', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+        backgroundColor: theme.cardColor,
         elevation: 0,
       ),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          const Text(
-            'MITRE ATT&CK SIMULATION SEQUENCES',
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white54, letterSpacing: 1.2),
+          Text(
+            'INTERACTIVE THREAT STORIES',
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: theme.textTheme.bodyMedium?.color?.withOpacity(0.5), letterSpacing: 1.2),
           ),
           const SizedBox(height: 6),
-          const Text(
-            'Deterministic multi-stage adversary exploit chains evaluated against your live hardware and network state.',
-            style: TextStyle(fontSize: 12, color: Colors.white38, height: 1.4),
+          Text(
+            'See how real-world threats could unfold on your device in plain English.',
+            style: TextStyle(fontSize: 12, color: theme.textTheme.bodyMedium?.color?.withOpacity(0.4), height: 1.4),
           ),
           const SizedBox(height: 18),
           if (scenarios.isEmpty)
             Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                color: const Color(0xFF161E2E),
+                color: theme.cardColor,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFF10B981).withOpacity(0.3)),
+                border: Border.all(color: Colors.green.withOpacity(0.3)),
               ),
               child: Row(
                 children: const [
-                  Icon(Icons.verified_outlined, color: Color(0xFF10B981), size: 24),
+                  Icon(Icons.verified_outlined, color: Colors.green, size: 24),
                   SizedBox(width: 14),
                   Expanded(
                     child: Text(
-                      'No active exploit chains detected for current endpoint telemetry.',
-                      style: TextStyle(color: Color(0xFF10B981), fontWeight: FontWeight.w600, fontSize: 13),
+                      'Your device looks secure right now. No obvious threats detected.',
+                      style: TextStyle(color: Colors.green, fontWeight: FontWeight.w600, fontSize: 13),
                     ),
                   ),
                 ],
               ),
             )
           else
-            ...scenarios.map((scenario) => _buildScenarioCard(scenario)).toList(),
+            ...scenarios.map((scenario) => _buildScenarioCard(context, scenario)).toList(),
         ],
       ),
     );
   }
 
-  Widget _buildScenarioCard(AttackScenario scenario) {
+  Widget _buildScenarioCard(BuildContext context, AttackScenario scenario) {
+    final theme = Theme.of(context);
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: const Color(0xFF161E2E),
+        color: theme.cardColor,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.amberAccent.withOpacity(0.3)),
+        border: Border.all(color: theme.colorScheme.error.withOpacity(0.3)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -75,24 +77,24 @@ class SimulationScreen extends StatelessWidget {
               Expanded(
                 child: Text(
                   scenario.title,
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.amberAccent),
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: theme.colorScheme.error),
                 ),
               ),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: Colors.redAccent.withOpacity(0.15),
+                  color: theme.colorScheme.error.withOpacity(0.15),
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
                   scenario.severity,
-                  style: const TextStyle(color: Colors.redAccent, fontSize: 9, fontWeight: FontWeight.w900),
+                  style: TextStyle(color: theme.colorScheme.error, fontSize: 9, fontWeight: FontWeight.w900),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 14),
-          const Text('Exploit Chain Path:', style: TextStyle(fontSize: 11, color: Colors.white38, fontWeight: FontWeight.bold)),
+          Text('How this might happen:', style: TextStyle(fontSize: 11, color: theme.textTheme.bodyMedium?.color?.withOpacity(0.5), fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
           ...scenario.chain.asMap().entries.map((entry) {
             final idx = entry.key + 1;
@@ -110,34 +112,34 @@ class SimulationScreen extends StatelessWidget {
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: const Color(0xFF38BDF8).withOpacity(0.15),
+                        color: theme.colorScheme.primary.withOpacity(0.15),
                       ),
-                      child: Text('$idx', style: const TextStyle(color: Color(0xFF38BDF8), fontSize: 9, fontWeight: FontWeight.bold)),
+                      child: Text('$idx', style: TextStyle(color: theme.colorScheme.primary, fontSize: 9, fontWeight: FontWeight.bold)),
                     ),
                     if (!isLast)
-                      Container(width: 1.5, height: 16, color: Colors.white12),
+                      Container(width: 1.5, height: 16, color: theme.dividerColor),
                   ],
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.only(bottom: 6),
-                    child: Text(step, style: const TextStyle(color: Colors.white70, fontSize: 12, height: 1.3)),
+                    child: Text(step, style: TextStyle(color: theme.textTheme.bodyMedium?.color?.withOpacity(0.9), fontSize: 12, height: 1.3)),
                   ),
                 ),
               ],
             );
           }),
-          const Divider(height: 20, color: Colors.white10),
+          Divider(height: 20, color: theme.dividerColor),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(Icons.check_circle_outline, size: 16, color: Color(0xFF10B981)),
+              const Icon(Icons.check_circle_outline, size: 16, color: Colors.green),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Mitigation: ${scenario.mitigation}',
-                  style: const TextStyle(fontSize: 11, color: Color(0xFF10B981), height: 1.3),
+                  'How to fix it: ${scenario.mitigation}',
+                  style: const TextStyle(fontSize: 11, color: Colors.green, height: 1.3),
                 ),
               ),
             ],

@@ -9,6 +9,9 @@ class KernelIntegrityScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    
     final bool isRooted = telemetry["is_rooted"] ?? false;
     final bool screenLock = telemetry["screen_lock_enabled"] ?? true;
     final bool devOptions = telemetry["developer_options_enabled"] ?? false;
@@ -17,91 +20,103 @@ class KernelIntegrityScreen extends StatelessWidget {
     final bool isCaptive = telemetry["is_captive_portal"] ?? false;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0B0F19),
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
-        title: const Text('Kernel & System Integrity', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-        backgroundColor: const Color(0xFF161E2E),
+        title: const Text('Device Health', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+        backgroundColor: theme.appBarTheme.backgroundColor ?? theme.cardColor,
         elevation: 0,
       ),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          _buildCardHeader('HARDWARE & KERNEL STATUS', Icons.memory),
+          _buildCardHeader('Device Status', Icons.memory, theme, colorScheme),
           const SizedBox(height: 10),
           _buildInfoContainer([
-            _buildRow('Linux Root (`su` Binary)', isRooted ? 'DETECTED / COMPROMISED' : 'ENFORCING / CLEAN', isRooted),
-            _buildRow('Hardware Keystore FBE Lock', screenLock ? 'CONFIGURED & SECURE' : 'UNSECURED (No PIN/Pattern)', !screenLock),
-            _buildRow('Android Debug Bridge (ADB)', devOptions ? 'ACTIVE (Attack Surface)' : 'DISABLED (Secure)', devOptions),
-          ]),
+            _buildRow('Root Status', isRooted ? 'Rooted' : 'Secure', isRooted, theme, colorScheme),
+            _buildRow('System Lock', screenLock ? 'Configured' : 'No Screen Lock', !screenLock, theme, colorScheme),
+            _buildRow('Developer Tools', devOptions ? 'Enabled' : 'Disabled', devOptions, theme, colorScheme),
+          ], theme),
 
           const SizedBox(height: 24),
 
-          _buildCardHeader('NETWORK & RESOLVER INTERFACES', Icons.travel_explore),
+          _buildCardHeader('Network Health', Icons.travel_explore, theme, colorScheme),
           const SizedBox(height: 10),
           _buildInfoContainer([
-            _buildRow('Active DNS Resolvers', dnsList.isNotEmpty ? dnsList.join(', ') : 'Standard Gateway', false),
-            _buildRow('Wi-Fi Layer 2 Protocol', wifiType, wifiType == 'OPEN'),
-            _buildRow('Captive Portal State', isCaptive ? 'ACTIVE / INTERCEPTED' : 'CLEAR', isCaptive),
-          ]),
+            _buildRow('DNS Servers', dnsList.isNotEmpty ? dnsList.join(', ') : 'Standard', false, theme, colorScheme),
+            _buildRow('Wi-Fi Security', wifiType, wifiType == 'OPEN', theme, colorScheme),
+            _buildRow('Captive Portal', isCaptive ? 'Detected' : 'Clear', isCaptive, theme, colorScheme),
+          ], theme),
 
           const SizedBox(height: 24),
 
-          _buildCardHeader('HARDWARE REMEDIATIONS', Icons.build_circle_outlined),
+          _buildCardHeader('Action Required', Icons.build_circle_outlined, theme, colorScheme),
           const SizedBox(height: 10),
           if (devOptions)
             _buildRemediationTile(
-              'Developer Options Active',
-              'Disable USB debugging to secure device against physical ADB exploits.',
-              'Turn Off',
+              'Developer Tools Enabled',
+              'Disable developer options to prevent unauthorized access.',
+              'Fix in Settings',
               () => TelemetryService.openSystemSetting('DEVELOPER'),
+              theme,
+              colorScheme,
             ),
           if (!screenLock)
             _buildRemediationTile(
-              'Hardware Screen Lock Unset',
-              'Set a biometric pattern or PIN to encrypt device storage with Keymaster.',
-              'Set Lock',
+              'No System Lock',
+              'Set a screen lock to secure your device.',
+              'Fix in Settings',
               () => TelemetryService.openSystemSetting('SECURITY'),
+              theme,
+              colorScheme,
+            ),
+          if (!devOptions && screenLock)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(
+                'Your device looks healthy! No actions required.',
+                style: TextStyle(fontSize: 13, color: theme.textTheme.bodyMedium?.color?.withOpacity(0.7)),
+              ),
             ),
         ],
       ),
     );
   }
 
-  Widget _buildCardHeader(String title, IconData icon) {
+  Widget _buildCardHeader(String title, IconData icon, ThemeData theme, ColorScheme colorScheme) {
     return Row(
       children: [
-        Icon(icon, size: 16, color: const Color(0xFF38BDF8)),
+        Icon(icon, size: 16, color: colorScheme.primary),
         const SizedBox(width: 8),
-        Text(title, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white70, letterSpacing: 1.1)),
+        Text(title, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: theme.textTheme.bodyMedium?.color?.withOpacity(0.7), letterSpacing: 1.1)),
       ],
     );
   }
 
-  Widget _buildInfoContainer(List<Widget> rows) {
+  Widget _buildInfoContainer(List<Widget> rows, ThemeData theme) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFF161E2E),
+        color: theme.cardColor,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withOpacity(0.06)),
+        border: Border.all(color: theme.dividerColor),
       ),
       child: Column(children: rows),
     );
   }
 
-  Widget _buildRow(String label, String value, bool isWarn) {
+  Widget _buildRow(String label, String value, bool isWarn, ThemeData theme, ColorScheme colorScheme) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Expanded(child: Text(label, style: const TextStyle(fontSize: 12, color: Colors.white60))),
+          Expanded(child: Text(label, style: TextStyle(fontSize: 12, color: theme.textTheme.bodyMedium?.color?.withOpacity(0.6)))),
           Text(
             value,
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.bold,
-              color: isWarn ? Colors.redAccent : const Color(0xFF10B981),
+              color: isWarn ? colorScheme.error : colorScheme.secondary,
             ),
           ),
         ],
@@ -109,14 +124,14 @@ class KernelIntegrityScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildRemediationTile(String title, String subtitle, String buttonLabel, VoidCallback onTap) {
+  Widget _buildRemediationTile(String title, String subtitle, String buttonLabel, VoidCallback onTap, ThemeData theme, ColorScheme colorScheme) {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFF161E2E),
+        color: theme.cardColor,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFF38BDF8).withOpacity(0.2)),
+        border: Border.all(color: colorScheme.primary.withOpacity(0.2)),
       ),
       child: Row(
         children: [
@@ -126,7 +141,7 @@ class KernelIntegrityScreen extends StatelessWidget {
               children: [
                 Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                 const SizedBox(height: 2),
-                Text(subtitle, style: const TextStyle(fontSize: 11, color: Colors.white38)),
+                Text(subtitle, style: TextStyle(fontSize: 11, color: theme.textTheme.bodyMedium?.color?.withOpacity(0.4))),
               ],
             ),
           ),
@@ -134,8 +149,8 @@ class KernelIntegrityScreen extends StatelessWidget {
           ElevatedButton(
             onPressed: onTap,
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF38BDF8).withOpacity(0.15),
-              foregroundColor: const Color(0xFF38BDF8),
+              backgroundColor: colorScheme.primary.withOpacity(0.15),
+              foregroundColor: colorScheme.primary,
               elevation: 0,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),

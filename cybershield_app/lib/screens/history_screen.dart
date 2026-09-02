@@ -25,10 +25,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
     });
   }
 
-  Color _getRiskColor(double score) {
-    if (score < 30) return const Color(0xFF10B981);
-    if (score < 65) return const Color(0xFFF59E0B);
-    return const Color(0xFFEF4444);
+  Color _getRiskColor(BuildContext context, double score) {
+    if (score >= 70) return Colors.green;
+    if (score >= 40) return Colors.orange;
+    return Theme.of(context).colorScheme.error;
   }
 
   String _formatDate(String isoString) {
@@ -42,15 +42,16 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Scaffold(
-      backgroundColor: const Color(0xFF0B0F19),
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
-        title: const Text('Posture Scan History', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-        backgroundColor: const Color(0xFF161E2E),
+        title: const Text('Safety History', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+        backgroundColor: theme.cardColor,
         elevation: 0,
         actions: [
           IconButton(
-            icon: const Icon(Icons.delete_outline, color: Colors.white70),
+            icon: Icon(Icons.delete_outline, color: theme.iconTheme.color),
             tooltip: 'Clear History',
             onPressed: () async {
               await DatabaseService.clearHistory();
@@ -63,17 +64,17 @@ class _HistoryScreenState extends State<HistoryScreen> {
         future: _historyFuture,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator(color: Color(0xFF38BDF8)));
+            return Center(child: CircularProgressIndicator(color: theme.colorScheme.primary));
           }
 
           final records = snapshot.data ?? [];
 
           if (records.isEmpty) {
-            return const Center(
+            return Center(
               child: Text(
-                'No recorded scans yet.\nRun a security scan on the dashboard.',
+                'No recorded scans yet.\nRun a safety scan on the dashboard.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white38, fontSize: 13, height: 1.4),
+                style: TextStyle(color: theme.textTheme.bodyMedium?.color?.withOpacity(0.5), fontSize: 13, height: 1.4),
               ),
             );
           }
@@ -88,16 +89,16 @@ class _HistoryScreenState extends State<HistoryScreen> {
               Container(
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF161E2E),
+                  color: theme.cardColor,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: Colors.white.withOpacity(0.06)),
+                  border: Border.all(color: theme.dividerColor),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'POSTURE TRAJECTORY',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white54, letterSpacing: 1.2),
+                    Text(
+                      'SAFETY SCORE TREND',
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: theme.textTheme.bodyMedium?.color?.withOpacity(0.5), letterSpacing: 1.2),
                     ),
                     const SizedBox(height: 16),
                     SizedBox(
@@ -106,6 +107,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       child: CustomPaint(
                         painter: TrendLinePainter(
                           scores: chronological.map((e) => e.score).toList(),
+                          theme: theme,
                         ),
                       ),
                     ),
@@ -113,12 +115,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 ),
               ),
               const SizedBox(height: 24),
-              const Text(
-                'Historical Audit Records',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white),
+              Text(
+                'Scan History',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: theme.textTheme.bodyMedium?.color),
               ),
               const SizedBox(height: 12),
-              ...records.map((scan) => _buildRecordCard(scan)).toList(),
+              ...records.map((scan) => _buildRecordCard(context, scan)).toList(),
             ],
           );
         },
@@ -126,16 +128,17 @@ class _HistoryScreenState extends State<HistoryScreen> {
     );
   }
 
-  Widget _buildRecordCard(ScanRecord scan) {
-    final color = _getRiskColor(scan.score);
+  Widget _buildRecordCard(BuildContext context, ScanRecord scan) {
+    final theme = Theme.of(context);
+    final color = _getRiskColor(context, scan.score);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFF161E2E),
+        color: theme.cardColor,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white.withOpacity(0.06)),
+        border: Border.all(color: theme.dividerColor),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -171,16 +174,16 @@ class _HistoryScreenState extends State<HistoryScreen> {
           const SizedBox(height: 6),
           Text(
             _formatDate(scan.timestamp),
-            style: const TextStyle(color: Colors.white38, fontSize: 11),
+            style: TextStyle(color: theme.textTheme.bodyMedium?.color?.withOpacity(0.5), fontSize: 11),
           ),
-          const Divider(height: 20, color: Colors.white10),
+          Divider(height: 20, color: theme.dividerColor),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              _subMetric('Device', '${scan.deviceScore.toInt()}%'),
-              _subMetric('Permissions', '${scan.permScore.toInt()}%'),
-              _subMetric('Network', '${scan.netScore.toInt()}%'),
-              _subMetric('Hygiene', '${scan.hygieneScore.toInt()}%'),
+              _subMetric(context, 'Device', '${scan.deviceScore.toInt()}'),
+              _subMetric(context, 'Permissions', '${scan.permScore.toInt()}'),
+              _subMetric(context, 'Network', '${scan.netScore.toInt()}'),
+              _subMetric(context, 'Hygiene', '${scan.hygieneScore.toInt()}'),
             ],
           ),
         ],
@@ -188,12 +191,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
     );
   }
 
-  Widget _subMetric(String label, String value) {
+  Widget _subMetric(BuildContext context, String label, String value) {
+    final theme = Theme.of(context);
     return Column(
       children: [
-        Text(label, style: const TextStyle(color: Colors.white38, fontSize: 10)),
+        Text(label, style: TextStyle(color: theme.textTheme.bodyMedium?.color?.withOpacity(0.5), fontSize: 10)),
         const SizedBox(height: 2),
-        Text(value, style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.bold)),
+        Text(value, style: TextStyle(color: theme.textTheme.bodyMedium?.color, fontSize: 11, fontWeight: FontWeight.bold)),
       ],
     );
   }
@@ -202,20 +206,21 @@ class _HistoryScreenState extends State<HistoryScreen> {
 // Custom Painter for Trend Line Visualization
 class TrendLinePainter extends CustomPainter {
   final List<double> scores;
-  TrendLinePainter({required this.scores});
+  final ThemeData theme;
+  TrendLinePainter({required this.scores, required this.theme});
 
   @override
   void paint(Canvas canvas, Size size) {
     if (scores.isEmpty) return;
 
     final linePaint = Paint()
-      ..color = const Color(0xFF38BDF8)
+      ..color = theme.colorScheme.primary
       ..strokeWidth = 3.0
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;
 
     final pointPaint = Paint()
-      ..color = const Color(0xFF38BDF8)
+      ..color = theme.colorScheme.primary
       ..style = PaintingStyle.fill;
 
     final stepX = scores.length > 1 ? size.width / (scores.length - 1) : 0.0;
