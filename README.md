@@ -267,6 +267,8 @@ This project was developed as a Mini Project Capstone under the **Department of 
   * **D. Krish** — *Co-Developer (UI/UX Engineering, SQLite Audit Pipeline & PDF Compliance)*
 * **Project Supervisor / Guide:**
   * **Mrs. Pechetti Nandini**, Assistant Professor, Department of Computer Science and Engineering.
+* **Project Abstract & Publication:**
+  * [Official Project Abstract & Defense Overview](https://bytebreached.blogspot.com/2026/09/abstract_01884613254.html)
 
 ---
 

@@ -31,3 +31,8 @@ flutter build apk --release --split-per-abi
 * [`lib/screens/`](./lib/screens/) — Diagnostic screen controllers for Device Health, App Privacy, Wi-Fi Safety, Threat Simulation, and History.
 * [`lib/services/`](./lib/services/) — On-device `LocalRiskEngine`, `NetworkSnifferService`, `WhitelistService`, `DatabaseService`, and `ReportService`.
 * [`android/`](./android/) — Native Android Kotlin subsystem, `MethodChannel` handler, and AndroidX `PostureWatchdogWorker`.
+
+---
+
+## Project Abstract & Publication
+* [Official Project Abstract & Defense Overview](https://bytebreached.blogspot.com/2026/09/abstract_01884613254.html)
