@@ -1,17 +1,33 @@
-# cybershield_app
+# CyberShield — Flutter Client Application
 
-A new Flutter project.
+This directory contains the production Flutter mobile client application for **CyberShield**.
 
-## Getting Started
+For the comprehensive project documentation, system architecture specifications, DFD diagrams, and academic deliverables, please see the [Master Repository README](../README.md).
 
-This project is a starting point for a Flutter application.
+---
 
-A few resources to get you started if this is your first Flutter project:
+## Quick Start (Mobile Client)
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+```bash
+# 1. Fetch Flutter dependencies
+flutter pub get
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+# 2. Run static analysis
+flutter analyze
+
+# 3. Launch on connected Android device
+flutter run
+
+# 4. Compile ProGuard-minified release APK
+flutter build apk --release --split-per-abi
+```
+
+---
+
+## Directory Organization
+
+* [`lib/main.dart`](./lib/main.dart) — Application entrypoint, Master PIN verification, and Executive Dashboard.
+* [`lib/models/`](./lib/models/) — Immutable data classes (`RiskAssessment`, `ScoreBreakdown`, `AttackScenario`).
+* [`lib/screens/`](./lib/screens/) — Diagnostic screen controllers for Device Health, App Privacy, Wi-Fi Safety, Threat Simulation, and History.
+* [`lib/services/`](./lib/services/) — On-device `LocalRiskEngine`, `NetworkSnifferService`, `WhitelistService`, `DatabaseService`, and `ReportService`.
+* [`android/`](./android/) — Native Android Kotlin subsystem, `MethodChannel` handler, and AndroidX `PostureWatchdogWorker`.

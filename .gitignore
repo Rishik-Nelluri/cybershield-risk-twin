@@ -1,0 +1,106 @@
+# ==============================================================================
+# CyberShield Repository .gitignore
+# Covers Flutter, Android Native (Kotlin/Gradle), Python Backend, and IDEs/OS
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# Flutter / Dart Build Artifacts
+# ------------------------------------------------------------------------------
+**/build/
+build/
+.dart_tool/
+**/.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+coverage/
+**/coverage/
+**/doc/api/
+app.*.symbols
+app.*.map.json
+
+# ------------------------------------------------------------------------------
+# Android / Gradle Build Artifacts
+# ------------------------------------------------------------------------------
+.gradle/
+**/.gradle/
+**/local.properties
+**/captures/
+**/.cxx/
+**/android/build/
+**/android/app/build/
+**/android/app/debug/
+**/android/app/profile/
+**/android/app/release/
+GeneratedPluginRegistrant.java
+**/GeneratedPluginRegistrant.java
+
+# Build binaries
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# ------------------------------------------------------------------------------
+# Signing Keys & Secret Credentials (NEVER COMMIT)
+# ------------------------------------------------------------------------------
+key.properties
+**/key.properties
+*.keystore
+**/*.keystore
+*.jks
+**/*.jks
+*.key
+*.pem
+*.p12
+.env
+.env.*
+
+# ------------------------------------------------------------------------------
+# Python & Virtual Environments (cybershield_backend)
+# ------------------------------------------------------------------------------
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*$py.class
+venv/
+**/venv/
+.venv/
+**/.venv/
+env/
+**/env/
+.pytest_cache/
+*.egg-info/
+dist/
+
+# ------------------------------------------------------------------------------
+# IDEs, Editors & Tooling
+# ------------------------------------------------------------------------------
+.idea/
+**/.idea/
+*.iml
+**/*.iml
+*.ipr
+*.iws
+.vscode/
+**/.vscode/
+*.swp
+*.swo
+*~
+
+# ------------------------------------------------------------------------------
+# Operating System & Temporary Files
+# ------------------------------------------------------------------------------
+.DS_Store
+**/.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+**/Thumbs.db
+*.log
+**/*.log
